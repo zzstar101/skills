@@ -1,61 +1,60 @@
 # Skills
 
-可复用的 AI Agent Skills 集合（兼容 Antigravity、Claude Code、Codex、Cursor 等支持 `SKILL.md` 规范的 AI 编程助手）。
-
-## 已收录 Skills
-
-| Skill | 路径 | 简介 |
-| --- | --- | --- |
-| **lab-report** | [`skills/lab-report`](./skills/lab-report/) | 自动完成高校 Python / 数据科学 / 机器学习课程实验与报告：勘察指导书与数据 → 编写并真实运行实验脚本 → 生成高清图表与 CSV → 撰写零编造工程化正文 → 自动装配 Word (`.docx`) / PDF / 可选 `.ipynb` 并多遍排版自检（支持学校 `.doc`/`.docx` 母版与无母版独立模式，跨平台支持 macOS / Windows / Linux）。 |
-
----
+遵循 [Agent Skills](https://agentskills.io) 开放规范的可复用 AI Agent Skills 集合，兼容 Antigravity、Claude Code、Codex、Cursor 等支持 `SKILL.md` 的 AI 编程助手。
 
 ## 快速安装
 
-### 方式一：安装到当前项目（推荐）
+### 使用 `skills` CLI（推荐）
 
 ```bash
-git clone https://github.com/zzstar101/skills.git /tmp/zzstar101-skills
+# 查看本仓库包含的所有 Skills
+npx skills add zzstar101/skills --list
+
+# 安装指定 Skill 到当前项目
+npx skills add zzstar101/skills --skill lab-report
+
+# 或全局安装（所有项目可用）
+npx skills add zzstar101/skills --skill lab-report -g
+```
+
+### 手动安装
+
+将 `skills/<skill-name>` 复制到你的 Agent 技能目录即可：
+
+- **项目级**：`.agents/skills/`（或工具对应的 `.claude/skills/`、`.cursor/skills/`）
+- **全局级**：`~/.agents/skills/`（或 Antigravity 的 `~/.gemini/config/skills/`、Claude Code 的 `~/.claude/skills/`）
+
+```bash
+git clone --depth 1 https://github.com/zzstar101/skills.git /tmp/zzstar101-skills
 mkdir -p .agents/skills
 cp -R /tmp/zzstar101-skills/skills/lab-report .agents/skills/
 ```
 
-（若使用 Claude Code / Cursor，也可复制到对应工具的 `.claude/skills/` 或 `.cursor/skills/` 目录。）
+---
 
-### 方式二：全局安装（所有项目可用）
+## 已收录 Skills
 
-- **Antigravity（macOS / Linux）**：
-  ```bash
-  mkdir -p ~/.gemini/config/skills
-  cp -R /tmp/zzstar101-skills/skills/lab-report ~/.gemini/config/skills/
-  ```
-- **Antigravity（Windows PowerShell）**：
-  ```powershell
-  git clone https://github.com/zzstar101/skills.git "$env:TEMP\zzstar101-skills"
-  New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\skills" | Out-Null
-  Copy-Item -Recurse -Force "$env:TEMP\zzstar101-skills\skills\lab-report" "$env:USERPROFILE\.gemini\config\skills\"
-  ```
-- **通过 `skills` CLI**：
-  ```bash
-  npx skills add zzstar101/skills
-  ```
+| Skill | 适用场景 | 额外依赖 | 文档 |
+| --- | --- | --- | --- |
+| **lab-report** | 自动完成国内高校 Python / 数据科学 / 机器学习课程实验与报告：勘察指导书与数据 → 编写并运行实验脚本 → 生成图表与 CSV → 撰写工程化正文 → 装配 Word (`.docx`) / PDF / 可选 `.ipynb` 并多遍排版自检（支持学校 `.doc`/`.docx` 母版与 `--standalone` 无母版模式） | Python 3.10+、可选 LibreOffice | [SKILL.md](./skills/lab-report/SKILL.md) · [使用指南](./skills/lab-report/README.md) |
+
+> 各 Skill 的依赖安装、配置项与使用示例请查看对应目录下的 `README.md`。
 
 ---
 
-## 使用 `lab-report`
+## 目录规范
 
-1. 安装 Python 依赖（首次）：
-   ```bash
-   python3 -m pip install -r skills/lab-report/requirements.txt
-   ```
-2. （推荐）安装 LibreOffice 以支持旧版 `.doc` 母版转换与 PDF 多遍排版自检：
-   - macOS：`brew install --cask libreoffice`
-   - Windows：`winget install TheDocumentFoundation.LibreOffice`
-   - Linux：`sudo apt install libreoffice`
-3. 把老师下发的实验指导书、数据文件和报告母版放入新目录（如 `实验十/`），直接对 AI 助手说：
-   > 用 `lab-report` skill 完成 `实验十/` 的实验和实验报告
+本仓库按 Agent Skills 规范组织，后续新增 Skill 统一遵循以下结构：
 
-详细配置（含整学期复用的个人封面档案 `profile.json`）见 [`skills/lab-report/README.md`](./skills/lab-report/README.md)。
+```text
+skills/
+└── <skill-name>/
+    ├── SKILL.md          # 必需：Agent 指令与元数据（YAML frontmatter）
+    ├── README.md         # 可选：面向用户的环境配置与使用说明
+    ├── scripts/          # 可选：辅助执行脚本
+    ├── references/       # 可选：按需加载的详细规范与排错文档
+    └── assets/           # 可选：配置模板与静态资源
+```
 
 ## License
 

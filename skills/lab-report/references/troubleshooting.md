@@ -7,11 +7,18 @@
 ## 1. 跨平台环境与依赖
 
 ### 1.1 Python 依赖安装
+建议在课程项目虚拟环境中安装，避免在现代 macOS（Homebrew Python）或 Linux（Debian/Ubuntu）上触发 PEP 668 `externally-managed-environment` 报错：
 ```bash
-python3 -m pip install -r <SKILL_DIR>/requirements.txt
-# Windows 若 python3 不可用，改用:
+# 推荐：项目虚拟环境
+python3 -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 python -m pip install -r <SKILL_DIR>/requirements.txt
+
+# 或使用 uv
+uv pip install -r <SKILL_DIR>/requirements.txt
 ```
+> 若具体课程实验需要机器学习/科学计算库（如 `scikit-learn`、`scipy`），在同一虚拟环境中按需安装即可。
+
 运行环境自检：
 ```bash
 python3 <SKILL_DIR>/scripts/inspect_lab.py --check-env

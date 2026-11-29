@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# /// script
+# requires-python = ">=3.10"
+# dependencies = [
+#   "python-docx>=1.1",
+#   "PyMuPDF>=1.24",
+#   "Pillow>=10.0",
+# ]
+# ///
 """通用实验报告 Word / PDF 排版装配与多遍自检脚本。
 
 特性

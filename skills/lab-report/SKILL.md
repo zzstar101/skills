@@ -1,17 +1,21 @@
 ---
 name: lab-report
 description: >-
-  End-to-end workflow and tooling for completing university Python, data science,
-  and machine learning lab assignments and producing publication-quality Word
-  (.docx), PDF, and optional Jupyter Notebook (.ipynb) lab reports. Use this
-  skill whenever the user asks to complete an experiment directory (e.g.
+  End-to-end workflow and tooling for completing Chinese university Python, data
+  science, and machine learning lab assignments and producing publication-quality
+  Word (.docx), PDF, and optional Jupyter Notebook (.ipynb) lab reports. Use
+  this skill whenever the user asks to complete an experiment directory (e.g.
   "完成实验十", "写实验报告", "整理实验代码并生成 docx/pdf 报告") or assemble
   a lab report from an instruction document, dataset, and report template.
+license: MIT
+compatibility: >-
+  Requires Python 3.10+ with packages in requirements.txt. LibreOffice (soffice)
+  is recommended for .doc template conversion, PDF export, and layout self-checks.
 ---
 
 # 自动完成实验报告（Lab Report Autopilot）
 
-本 Skill 封装了一套从**勘察指导书与数据 → 编写可复现实验脚本 → 真实运行产出图表与 CSV → 撰写工程化章节正文 → Word/PDF 排版装配与多遍视觉自检**的完整流水线，适用于各类 Python / 数据科学 / 机器学习课程实验报告（支持学校下发 `.doc`/`.docx` 母版，也支持无母版时自动生成标准 A4 版式）。
+本 Skill 封装了一套面向中文高校课程实验的端到端流水线：**勘察指导书与数据 → 编写可复现实验脚本 → 真实运行产出图表与 CSV → 撰写工程化章节正文 → Word/PDF 排版装配与多遍视觉自检**。适用于各类 Python / 数据科学 / 机器学习课程实验报告（支持学校下发的 `.doc`/`.docx` 表格母版，也支持无母版时通过 `--standalone` 自动生成标准 A4 版式）。
 
 ---
 
@@ -23,7 +27,7 @@ description: >-
    - 标准化、缺失值填充（均值/中位数）必须**只用训练集统计量**；
    - 时间序列（股票、气象、日志等）必须**按时间顺序切分，禁止 shuffle**；
    - 若指导书明确要求「手写算法（如 NumPy 梯度下降 / 自写 Jaccard）」或「提交 `.ipynb`」，必须严格落实，不得直接用调库蒙混。
-4. **通用化与隐私隔离**：如果目录和用户环境中没有现成的 `profile.json`，**先向用户询问封面信息**（课程名称、专业、班级、学号、姓名、指导教师、实验组别、实验日期），切勿猜测或套用他人信息；可引导用户保存一份 `profile.json` 复用。
+4. **通用化与隐私隔离**：如果目录和用户环境中没有现成的 `profile.json`，**先向用户询问封面信息**（课程名称、专业、班级、学号、姓名、指导教师、实验组别、实验日期），切勿猜测或套用他人信息；可引导用户参考 [profile.example.json](./assets/profile.example.json) 保存一份 `profile.json` 复用。
 
 ---
 
@@ -37,7 +41,7 @@ description: >-
      --dir <实验目录> \
      --dump-instruction <实验目录>/源码/_build/instruction.md
    ```
-   > `<SKILL_DIR>` 即本 `SKILL.md` 所在目录（例如 `.agents/skills/lab-report`）。若环境缺库，先执行 `python3 -m pip install -r <SKILL_DIR>/requirements.txt`。
+   > `<SKILL_DIR>` 即本 `SKILL.md` 所在目录（例如 `.agents/skills/lab-report` 或 `~/.agents/skills/lab-report`）。若环境缺库，优先在项目虚拟环境中安装 `<SKILL_DIR>/requirements.txt`（详见 [排错指南](./references/troubleshooting.md)）。
 2. 完整阅读导出的 `instruction.md`，逐项列出：
    - 实验目的条目；
    - 每道题目的具体步骤、算法限制（是否要求手写）、固定指标/图表、**课后拓展与思考题**；
@@ -51,7 +55,7 @@ description: >-
    - 每道题目的脚本名、数据读取细节（编码、`skiprows`、标签映射）、随机种子（默认 `random_state=0` / `np.random.default_rng(0)`）；
    - **固定图表编号表**（`figN_1.png..`、`tabN_1.csv..`），禁止写代码时临时改号；
    - 如需多子代理/并行分工（例如题目一、题目二独立执行），明确**互不重叠的独占写入范围**。
-2. 参考 [report_config.template.json](./resources/report_config.template.json) 创建 `<实验目录>/源码/report_config.json`，填好 `exp_num`、`exp_label`、`exp_title`、`date`、`body_sections` 与 `cover`（若已有 `profile.json` 可省略 `cover`）。
+2. 参考 [report_config.template.json](./assets/report_config.template.json) 创建 `<实验目录>/源码/report_config.json`，填好 `exp_num`、`exp_label`、`exp_title`、`date`、`body_sections` 与 `cover`（若已有 `profile.json` 可省略 `cover`）。
 
 ### 阶段 2：编写实验脚本并实跑产出图表
 
@@ -64,7 +68,7 @@ description: >-
    - CSV 一律 `encoding='utf-8-sig'`，首行表头，浮点保留 4 位小数。
 3. 执行全部实验脚本并核验真实输出：
    - 检查无异常退出、总耗时合理、CSV 数值无 `NaN`/错列；
-   - **用 `read_file` 目视检查关键 PNG 图表**：确认无方框缺字、坐标轴/图例不遮挡、文字清晰。
+   - **用文件读取/看图工具目视检查关键 PNG 图表**：确认无方框缺字、坐标轴/图例不遮挡、文字清晰。
 4. 若报告需要「代码 + 运行输出」Notebook 风格截图，运行 [render_notebook.py](./scripts/render_notebook.py)：
    ```bash
    python3 <SKILL_DIR>/scripts/render_notebook.py <脚本.py> --list
@@ -96,7 +100,7 @@ description: >-
      --intro "..." --summary "..."
    ```
    （多个脚本可用 `--config notebooks.json --root <实验目录>` 批量生成。）
-2. 运行 [build_report.py](./scripts/build_report.py) 装配 `.docx` 并执行多遍 PDF 几何自检：
+2. 运行 [build_report.py](./scripts/build_report.py) 装配 `.docx` 并执行多遍 PDF 几何自检（如安装了 `uv`，也可用 `uv run` 免预装运行）：
    ```bash
    python3 <SKILL_DIR>/scripts/build_report.py --root <实验目录> --check
    ```
@@ -105,7 +109,7 @@ description: >-
 
 ### 阶段 5：逐页视觉复核与最终交付
 
-1. 用 `read_file` 抽查 `<实验目录>/源码/_build/pdf/page-*.png`：
+1. 用文件读取/看图工具抽查 `<实验目录>/源码/_build/pdf/page-*.png`：
    - **必查**：第 1 页（封面下划线齐平）、第 2 页（确认无空白页、表头与「一、实验目的」衔接自然）、含密集宽表或高图的页面、末页（实验小结完整）；
    - 如发现视觉瑕疵，优先微调图宽高比或拆简长输出后重跑 `build_report.py --root <实验目录> --check`。
 2. 核对最终交付物清单（`.docx`、同名 `.pdf`、源码、图表、CSV、按需 `.ipynb`），确认未误改原始文件，并向用户给出简明交付摘要。
@@ -116,4 +120,3 @@ description: >-
 
 - 详细写作规范、`SPEC.md` 模板与绘图/CSV 约定：[references/writing_and_spec.md](./references/writing_and_spec.md)
 - 常见问题与跨平台环境配置（macOS/Windows/Linux 字体、LibreOffice、数据读取坑点）：[references/troubleshooting.md](./references/troubleshooting.md)
-- 给同学分享与首次安装说明：[README.md](./README.md)

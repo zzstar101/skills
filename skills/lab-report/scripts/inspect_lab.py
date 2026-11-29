@@ -27,9 +27,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-REQUIRED_MODULES = [
-    "numpy", "pandas", "matplotlib", "sklearn", "scipy",
-    "docx", "fitz", "nbformat", "PIL",
+# Skill 自带脚本实际依赖的模块
+TOOL_MODULES = [
+    "docx", "fitz", "PIL", "nbformat", "openpyxl", "pandas", "matplotlib",
+]
+
+# 常见数据科学/机器学习课程可选依赖（按课程需求安装）
+OPTIONAL_DS_MODULES = [
+    "numpy", "sklearn", "scipy",
 ]
 
 
@@ -87,7 +92,8 @@ def detect_simsun() -> bool:
 
 
 def inspect_toolchain() -> dict:
-    mods = {m: importlib.util.find_spec(m) is not None for m in REQUIRED_MODULES}
+    mods = {m: importlib.util.find_spec(m) is not None for m in TOOL_MODULES}
+    opt_mods = {m: importlib.util.find_spec(m) is not None for m in OPTIONAL_DS_MODULES}
     return {
         "os": f"{platform.system()} {platform.release()}",
         "python": sys.executable,
@@ -96,6 +102,7 @@ def inspect_toolchain() -> dict:
         "pandoc": shutil.which("pandoc"),
         "has_songti_font": detect_simsun(),
         "modules": mods,
+        "optional_modules": opt_mods,
     }
 
 
@@ -341,9 +348,14 @@ def main() -> int:
             print(f"soffice:  {toolchain['soffice'] or '未找到（无法转换 .doc / 导出 PDF 自检）'}")
             print(f"宋体字体: {'✔ 已检测到' if toolchain['has_songti_font'] else '✖ 未检测到（macOS/Linux PDF 行距可能偏宽）'}")
             missing = [k for k, ok in toolchain["modules"].items() if not ok]
-            print(f"Python库: {'✔ 全部就绪' if not missing else '✖ 缺少: ' + ', '.join(missing)}")
+            missing_opt = [k for k, ok in toolchain["optional_modules"].items() if not ok]
+            req_path = Path(__file__).resolve().parent.parent / "requirements.txt"
+            print(f"脚本依赖: {'✔ 全部就绪' if not missing else '✖ 缺少: ' + ', '.join(missing)}")
+            print(
+                f"科研可选: {'✔ 全部就绪' if not missing_opt else '未安装（按课程需要）: ' + ', '.join(missing_opt)}"
+            )
             if missing:
-                print("  安装命令: python3 -m pip install -r requirements.txt")
+                print(f"  安装命令: python3 -m pip install -r \"{req_path}\"")
         return 0
 
     exp_dir = Path(args.dir).resolve()
@@ -403,7 +415,10 @@ def main() -> int:
     print(f"OS / Python: {toolchain['os']} | {toolchain['python']} ({toolchain['python_version']})")
     print(f"soffice:     {toolchain['soffice'] or '未找到'} | 宋体字体: {'✔' if toolchain['has_songti_font'] else '✖'}")
     missing_mods = [k for k, ok in toolchain["modules"].items() if not ok]
-    print(f"Python 依赖: {'全部就绪' if not missing_mods else '缺少 ' + ', '.join(missing_mods)}")
+    missing_opt = [k for k, ok in toolchain["optional_modules"].items() if not ok]
+    print(f"脚本依赖:    {'全部就绪' if not missing_mods else '缺少 ' + ', '.join(missing_mods)}")
+    if missing_opt:
+        print(f"科研可选:    未安装 {', '.join(missing_opt)}（按课程需要安装）")
     print(f"个人配置:    {summary['profile_found'] or '未找到（需向同学确认姓名/学号/班级等或创建 profile.json）'}")
     print(f"指导书:      {summary['instructions'] or '未找到'}")
     print(f"报告母版:    {summary['masters'] or '未找到（可使用 --standalone 自动生成标准版式）'}")

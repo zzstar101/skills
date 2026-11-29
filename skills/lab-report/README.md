@@ -1,40 +1,60 @@
-# lab-report — 自动完成课程实验报告 Skill（通用分享版）
+# lab-report
 
-把实验指导书、原始数据和报告母版放到一个文件夹里，让 AI 助手帮你完成：**数据探查 → 编写并运行 Python 实验代码 → 生成高清图表与 CSV → 撰写工程化实验分析 → 自动装配排版规范的 Word（`.docx`）与 PDF（及可选 `.ipynb`）实验报告，并逐页自检排版质量**。
+面向国内高校 Python / 数据科学 / 机器学习课程的实验报告自动化 Skill：把实验指导书、原始数据和报告母版放入实验目录后，由 AI 助手自动完成**数据探查 → 编写并运行实验脚本 → 生成高清图表与 CSV → 撰写零编造实验正文 → 自动装配 Word（`.docx`）/ PDF（及可选 `.ipynb`）并逐页自检排版质量**。
+
+> 安装方式请见仓库根 [`README.md`](../../README.md)（支持 `npx skills add zzstar101/skills --skill lab-report` 或手动复制）。
 
 ---
 
-## 1. 安装到你的 Antigravity 环境
+## 适用范围与默认约定
 
-将整个 `lab-report/` 文件夹复制到以下任一位置（二选一）：
+- **模板支持**：默认匹配国内高校常见的 `.doc`/`.docx` 实验报告母版（6 项封面字段 + 「一、实验目的 / 二、实验过程 / 三、实验小结」表格结构）；若实验目录无母版，可通过 `--standalone` 自动生成标准 A4 版式。
+- **目录结构**：原始下发文件保持只读，脚本、章节正文和中间构建产物统一写入 `<实验目录>/源码/`，图表与统计表写入 `<实验目录>/figs/`。
+- **跨平台**：支持 macOS / Windows / Linux。
 
-- **仅在当前课程项目中使用（推荐）**：
-  `<你的课程目录>/.agents/skills/lab-report/`
-- **所有项目全局通用**：
-  - macOS / Linux：`~/.gemini/config/skills/lab-report/`
-  - Windows：`%USERPROFILE%\.gemini\config\skills\lab-report\`
+---
 
-## 2. 安装本地依赖（首次只需做一次）
+## 1. 环境准备
 
-1. 安装 Python 依赖：
-   ```bash
-   python3 -m pip install -r lab-report/requirements.txt
-   ```
-   （Windows 若没有 `python3` 命令，把 `python3` 换成 `python`。）
+下文以 `<SKILL_DIR>` 表示你实际安装后的 `lab-report` 目录（例如项目级 `.agents/skills/lab-report` 或全局 `~/.agents/skills/lab-report`）。
 
-2. （强烈推荐）安装 LibreOffice，用于自动转换 `.doc` 旧版母版、导出 PDF 以及执行多遍排版自检：
-   - **macOS**：`brew install --cask libreoffice`
-   - **Windows**：`winget install TheDocumentFoundation.LibreOffice`
-   - **Linux**：`sudo apt install libreoffice`
+### 1.1 Python 依赖
 
-3. 检查环境是否就绪：
-   ```bash
-   python3 lab-report/scripts/inspect_lab.py --check-env
-   ```
+建议在课程项目的虚拟环境中安装脚本依赖（避免触发 macOS / Linux 的 PEP 668 系统 Python 限制）：
 
-## 3. 配置你的个人信息（配置一次，整学期复用）
+```bash
+# 创建并激活课程项目虚拟环境（macOS / Linux）
+python3 -m venv .venv
+source .venv/bin/activate
 
-复制 `resources/profile.example.json` 到你的课程根目录（例如 `ML/profile.json`）或 `~/.config/lab-report/profile.json`，填好你自己的信息：
+# 安装 lab-report 脚本依赖
+python -m pip install -r <SKILL_DIR>/requirements.txt
+
+# 若你的课程涉及机器学习/科学计算，按需补充安装
+python -m pip install scikit-learn scipy
+```
+
+（若使用 `uv`，也可用 `uv pip install -r <SKILL_DIR>/requirements.txt`；其中 `build_report.py` 内置了 PEP 723 依赖声明，支持直接 `uv run <SKILL_DIR>/scripts/build_report.py ...` 独立运行。）
+
+### 1.2 LibreOffice（推荐）
+
+用于自动转换旧版 `.doc` 母版、导出 PDF 以及执行多遍排版几何自检：
+
+- **macOS**：`brew install --cask libreoffice`
+- **Windows**：`winget install TheDocumentFoundation.LibreOffice`
+- **Linux**：`sudo apt install libreoffice`
+
+### 1.3 验证环境
+
+```bash
+python3 <SKILL_DIR>/scripts/inspect_lab.py --check-env
+```
+
+---
+
+## 2. 配置个人封面档案（可选，整学期复用）
+
+复制 [`assets/profile.example.json`](./assets/profile.example.json) 到课程根目录（如 `ML/profile.json`）或 `~/.config/lab-report/profile.json`，填入你的个人信息：
 
 ```json
 {
@@ -51,30 +71,26 @@
 }
 ```
 
-> 即使不提前创建 `profile.json`，第一次使用时助手也会主动询问你的封面信息。
+> 若未提前创建 `profile.json`，首次运行时 AI 助手也会主动询问封面字段。
 
-## 4. 使用方法
+---
 
-1. 把老师下发的实验指导书（`.docx` / `.doc` / `.pdf`）、实验报告母版（`.doc` / `.docx`，没有也可以）和数据集（`.csv` / `.xlsx` 等）放进新文件夹，例如 `实验十/`。
-2. 在 Antigravity 中直接对助手说：
-   - `用 lab-report skill 完成 实验十/ 的实验报告`
-   - 或直接：`帮我完成 实验十/ 的实验和实验报告`
-3. 助手会自动完成：
-   - 勘察指导书与数据集 → 制定 `SPEC.md`
-   - 编写并真实运行实验脚本 → 生成图（`figs/fig*.png`）与表（`figs/tables/tab*.csv`）
-   - 基于真实输出撰写各章节内容（零编造数字）
-   - 如指导书要求，自动生成带真实运行结果和内嵌图片的 `.ipynb`
-   - 自动装配 `.docx` + 导出同名 `.pdf` + 最多 5 遍几何自检（检查空白页、封面下划线齐平、三线表跨页/断字、图表题分离、字体回退）并目视抽查页面截图。
+## 3. 使用方式
 
-## 5. 自带工具脚本一览
+1. 将老师下发的实验指导书（`.docx` / `.doc` / `.pdf`）、报告母版（`.doc` / `.docx`，可选）和数据集（`.csv` / `.xlsx` 等）放进新的实验目录（例如 `实验十/`）。
+2. 在任意支持 Agent Skills 的 AI 助手中直接说：
+   - `用 lab-report skill 完成 实验十/ 的实验和实验报告`
+   - 或直接：`帮我完成 实验十/ 的实验报告`
+
+---
+
+## 4. 自带工具脚本
 
 | 脚本 | 作用 |
 | --- | --- |
-| `scripts/inspect_lab.py` | 环境检查（`--check-env`）、提取指导书正文与表格、定位母版、自动探测 CSV 编码与异常头行 |
-| `scripts/build_report.py` | 通用 Word/PDF 排版装配与多遍自检（支持学校母版，也支持 `--standalone` 无母版标准版式与 `--demo` 流水线自测） |
-| `scripts/render_notebook.py` | 把 `# %%` 分节脚本渲染成 Jupyter Notebook 风格的「代码 + 输出」高清截图 |
-| `scripts/make_notebooks.py` | 无需 `ipykernel`，把 `# %%` 分节脚本真实执行并生成带 stdout 与内嵌 PNG 的 `.ipynb` |
+| [`scripts/inspect_lab.py`](./scripts/inspect_lab.py) | 环境检查（`--check-env`）、提取指导书正文与表格、定位母版、自动探测 CSV 编码与异常头行 |
+| [`scripts/build_report.py`](./scripts/build_report.py) | 通用 Word/PDF 排版装配与多遍自检（支持学校母版、`--standalone` 无母版版式与 `--demo` 流水线自测；支持 `uv run`） |
+| [`scripts/render_notebook.py`](./scripts/render_notebook.py) | 将 `# %%` 分节脚本渲染成 Jupyter Notebook 风格的「代码 + 输出」高清截图 |
+| [`scripts/make_notebooks.py`](./scripts/make_notebooks.py) | 无需 `ipykernel`，执行 `# %%` 分节脚本并生成带 stdout 与内嵌 PNG 的 `.ipynb` |
 
-## 6. 分享给同学前
-
-本 Skill 目录内**不含任何个人隐私信息或本机绝对路径**，直接打包整个 `lab-report/` 文件夹发给同学即可开箱使用。
+更多写作规范与跨平台排错见 [`references/writing_and_spec.md`](./references/writing_and_spec.md) 与 [`references/troubleshooting.md`](./references/troubleshooting.md)。
