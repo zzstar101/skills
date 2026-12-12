@@ -25,81 +25,21 @@ from __future__ import annotations
 
 import argparse
 import base64
-import io
 import json
 import os
-import re
 import sys
-from contextlib import redirect_stdout
 from pathlib import Path
 
+os.environ.setdefault("MPLBACKEND", "Agg")
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.figure import Figure
 import nbformat
 
-CELL_RE = re.compile(r"^#\s*%%\s*(?:\[([^\]]*)\])?\s*(.*)$")
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
-
-def split_cells(path: Path):
-    lines = path.read_text(encoding="utf-8").splitlines()
-    cells, title, buf, preamble = [], None, [], []
-    for line in lines:
-        m = CELL_RE.match(line.strip())
-        if m:
-            if title is None:
-                preamble = buf[:]
-            else:
-                code = "\n".join(buf).strip("\n")
-                if code.strip():
-                    cells.append((len(cells) + 1, title or f"cell {len(cells) + 1}", code))
-            title = (m.group(1) or "") + (" " + m.group(2).strip() if m.group(2).strip() else "")
-            title = title.strip() or f"cell {len(cells) + 1}"
-            buf = []
-        else:
-            buf.append(line)
-    code = "\n".join(buf).strip("\n")
-    if code.strip():
-        cells.append((len(cells) + 1, title or f"cell {len(cells) + 1}", code))
-    if preamble and cells:
-        head = "\n".join(preamble).strip("\n")
-        if head.strip():
-            idx, first_title, first_code = cells[0]
-            cells[0] = (idx, first_title, head + "\n\n" + first_code)
-    return cells
-
-
-class FigureCapture:
-    """临时挂钩 Figure.savefig：脚本存图时同步捕获一份 PNG 供 Notebook 嵌入。"""
-
-    def __init__(self):
-        self._orig = Figure.savefig
-        self.pending: list[bytes] = []
-
-    def __enter__(self):
-        orig = self._orig
-
-        def hooked(self_fig, *args, **kwargs):
-            result = orig(self_fig, *args, **kwargs)
-            try:
-                buf = io.BytesIO()
-                orig(self_fig, buf, format="png", dpi=150, bbox_inches="tight")
-                self.pending.append(buf.getvalue())
-            except Exception as exc:
-                print(f"[notebook 截图跳过] {type(exc).__name__}: {exc}")
-            return result
-
-        Figure.savefig = hooked
-        return self
-
-    def take(self) -> list[bytes]:
-        out, self.pending = self.pending, []
-        return out
-
-    def __exit__(self, *exc):
-        Figure.savefig = self._orig
-        return False
+from lab_report.cells import execute_cells, split_cells
 
 
 def build_notebook(spec: dict, allow_no_images: bool = False) -> dict:
@@ -112,11 +52,6 @@ def build_notebook(spec: dict, allow_no_images: bool = False) -> dict:
     if not cells:
         raise RuntimeError(f"脚本中未找到 `# %%` 分节标记：{path}")
 
-    ns = {"__name__": "__main__", "__file__": str(path), "__builtins__": __builtins__}
-    old_argv, old_cwd = sys.argv, os.getcwd()
-    sys.argv = [str(path)]
-    os.chdir(path.parent)
-
     nb_cells = []
     title = spec.get("title") or path.stem
     intro = spec.get("intro") or ""
@@ -124,40 +59,27 @@ def build_notebook(spec: dict, allow_no_images: bool = False) -> dict:
     nb_cells.append(nbformat.v4.new_markdown_cell(source=header_md))
 
     img_count = 0
-    try:
-        with FigureCapture() as cap:
-            for idx, cell_title, code in cells:
-                cap.take()
-                stdout = io.StringIO()
-                with redirect_stdout(stdout):
-                    try:
-                        exec(compile(code, f"<cell {idx}>", "exec"), ns)
-                    except Exception as exc:
-                        raise RuntimeError(
-                            f"{path.name} 第 {idx} 节「{cell_title}」执行失败：{type(exc).__name__}: {exc}"
-                        ) from exc
-                text = stdout.getvalue()
-
-                nb_cells.append(nbformat.v4.new_markdown_cell(source=f"### {cell_title}"))
-                outputs = []
-                if text:
-                    outputs.append(nbformat.v4.new_output("stream", name="stdout", text=text))
-                for png in cap.take():
-                    outputs.append(
-                        nbformat.v4.new_output(
-                            "display_data",
-                            data={"image/png": base64.b64encode(png).decode("ascii")},
-                            metadata={},
-                        )
-                    )
-                    img_count += 1
-                nb_cells.append(
-                    nbformat.v4.new_code_cell(source=code, execution_count=idx, outputs=outputs)
+    for run in execute_cells(path, cells, capture_figures=True, stop_on_error=True):
+        nb_cells.append(nbformat.v4.new_markdown_cell(source=f"### {run.cell.title}"))
+        outputs = []
+        if run.stdout:
+            outputs.append(nbformat.v4.new_output("stream", name="stdout", text=run.stdout))
+        for png in run.images:
+            outputs.append(
+                nbformat.v4.new_output(
+                    "display_data",
+                    data={"image/png": base64.b64encode(png).decode("ascii")},
+                    metadata={},
                 )
-        plt.close("all")
-    finally:
-        sys.argv = old_argv
-        os.chdir(old_cwd)
+            )
+            img_count += 1
+        nb_cells.append(
+            nbformat.v4.new_code_cell(
+                source=run.cell.code,
+                execution_count=run.cell.index,
+                outputs=outputs,
+            )
+        )
 
     summary = spec.get("summary")
     if summary:

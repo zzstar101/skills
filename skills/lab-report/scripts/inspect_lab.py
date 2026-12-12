@@ -19,13 +19,24 @@ import argparse
 import csv
 import importlib.util
 import json
-import os
 import platform
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from lab_report.env import (
+    convert_doc_to_docx,
+    detect_simsun,
+    detect_soffice,
+    find_profile,
+    is_existing_report_name,
+    is_master_doc_name,
+)
 
 # Skill 自带脚本实际依赖的模块
 TOOL_MODULES = [
@@ -36,59 +47,6 @@ TOOL_MODULES = [
 OPTIONAL_DS_MODULES = [
     "numpy", "sklearn", "scipy",
 ]
-
-
-def detect_soffice() -> str | None:
-    """跨平台定位 LibreOffice soffice 可执行文件。"""
-    for name in ("soffice", "libreoffice"):
-        hit = shutil.which(name)
-        if hit:
-            return hit
-    candidates = [
-        # macOS
-        "/opt/homebrew/bin/soffice",
-        "/usr/local/bin/soffice",
-        "/Applications/LibreOffice.app/Contents/MacOS/soffice",
-        # Windows
-        r"C:\Program Files\LibreOffice\program\soffice.exe",
-        r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
-        # Linux
-        "/usr/bin/soffice",
-        "/usr/bin/libreoffice",
-    ]
-    for c in candidates:
-        if Path(c).exists():
-            return c
-    return None
-
-
-def detect_simsun() -> bool:
-    """跨平台检查系统或 LibreOffice 用户字体目录是否已有宋体（SimSun / SimSong）。"""
-    sys_name = platform.system()
-    dirs: list[Path] = []
-    if sys_name == "Darwin":
-        dirs = [
-            Path.home() / "Library/Application Support/LibreOffice/4/user/fonts",
-            Path.home() / "Library/Fonts",
-            Path("/Library/Fonts"),
-            Path("/System/Library/Fonts"),
-        ]
-    elif sys_name == "Windows":
-        win = Path(os.environ.get("WINDIR", r"C:\Windows"))
-        dirs = [win / "Fonts", Path.home() / "AppData/Local/Microsoft/Windows/Fonts"]
-    else:
-        dirs = [
-            Path.home() / ".config/libreoffice/4/user/fonts",
-            Path.home() / ".local/share/fonts",
-            Path("/usr/share/fonts"),
-        ]
-    for d in dirs:
-        if not d.exists():
-            continue
-        for p in d.rglob("*"):
-            if p.is_file() and re.search(r"simsun|simsong|songti|noto.*serif.*cjk", p.name, re.I):
-                return True
-    return False
 
 
 def inspect_toolchain() -> dict:
@@ -169,18 +127,6 @@ def extract_pdf_markdown(path: Path) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def convert_doc_to_docx(doc_path: Path, out_dir: Path, soffice: str | None) -> Path | None:
-    if not soffice:
-        return None
-    out_dir.mkdir(parents=True, exist_ok=True)
-    res = subprocess.run(
-        [soffice, "--headless", "--convert-to", "docx", "--outdir", str(out_dir), str(doc_path)],
-        capture_output=True, text=True,
-    )
-    target = out_dir / (doc_path.stem + ".docx")
-    return target if target.exists() and res.returncode == 0 else None
-
-
 def classify_files(exp_dir: Path) -> dict:
     instructions: list[Path] = []
     masters: list[Path] = []
@@ -193,16 +139,14 @@ def classify_files(exp_dir: Path) -> dict:
             continue
         suf = p.suffix.lower()
         if suf in (".doc", ".docx"):
-            if re.match(r"^\d{6,}-", p.name):
+            if is_existing_report_name(p.name):
                 existing_reports.append(p)
-            elif any(k in p.name for k in ("学号", "模板", "母版")) or (
-                "实验报告" in p.name and ("姓名" in p.name or suf == ".doc")
-            ):
+            elif is_master_doc_name(p.name, suf):
                 masters.append(p)
             else:
                 instructions.append(p)
         elif suf == ".pdf":
-            if re.match(r"^\d{6,}-", p.name):
+            if is_existing_report_name(p.name):
                 existing_reports.append(p)
             elif "报告" not in p.name or "指导" in p.name or "要求" in p.name:
                 instructions.append(p)
@@ -218,18 +162,6 @@ def classify_files(exp_dir: Path) -> dict:
         "data_files": data_files,
         "other_files": other_files,
     }
-
-
-def find_profile(exp_dir: Path) -> Path | None:
-    candidates = [
-        exp_dir / "profile.json",
-        exp_dir.parent / "profile.json",
-        Path.home() / ".config/lab-report/profile.json",
-    ]
-    for c in candidates:
-        if c.exists():
-            return c
-    return None
 
 
 def detect_encoding(path: Path) -> tuple[str, list[str]]:
@@ -373,7 +305,7 @@ def main() -> int:
             instruction_texts[p.name] = extract_docx_markdown(p)
         elif suf == ".doc":
             tmp_dir = exp_dir / "源码" / "_build" / "inspect_tmp"
-            converted = convert_doc_to_docx(p, tmp_dir, soffice)
+            converted, _ = convert_doc_to_docx(p, tmp_dir, soffice)
             if converted:
                 instruction_texts[p.name] = extract_docx_markdown(converted)
         elif suf == ".pdf":

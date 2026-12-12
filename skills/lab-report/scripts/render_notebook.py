@@ -20,17 +20,20 @@
 from __future__ import annotations
 
 import argparse
-import io
 import os
 import re
 import sys
-import traceback
-from contextlib import redirect_stdout
 from pathlib import Path
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
 from PIL import Image, ImageDraw, ImageFont
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from lab_report.cells import execute_cells, split_cells
 
 # ---------------------------------------------------------------- 跨平台字体发现
 
@@ -118,8 +121,6 @@ TOKEN_RE = re.compile(
     r"|(?P<word>[A-Za-z_][A-Za-z0-9_]*)"
 )
 
-CELL_RE = re.compile(r"^#\s*%%\s*(?:\[([^\]]*)\])?\s*(.*)$")
-
 
 def is_cjk(ch: str) -> bool:
     o = ord(ch)
@@ -190,70 +191,6 @@ def colorize_code(line: str):
     if pos < len(line):
         out.append((line[pos:], C_DEFAULT))
     return out
-
-
-# ---------------------------------------------------------------- Cell 切分与执行
-
-def split_cells(path: str):
-    """按 `# %% [x.y] 标题` 切分，首个 `# %%` 前的前导代码并入第 1 个 cell。"""
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-    cells, title, buf, preamble = [], None, [], []
-    for line in lines:
-        m = CELL_RE.match(line.strip())
-        if m:
-            if title is None:
-                preamble = buf[:]
-            else:
-                code = "\n".join(buf).strip("\n")
-                if code.strip():
-                    cells.append((len(cells) + 1, title or f"cell {len(cells) + 1}", code))
-            title = (m.group(1) or "") + (" " + m.group(2).strip() if m.group(2).strip() else "")
-            title = title.strip() or f"cell {len(cells) + 1}"
-            buf = []
-        else:
-            buf.append(line)
-    code = "\n".join(buf).strip("\n")
-    if code.strip():
-        cells.append((len(cells) + 1, title or f"cell {len(cells) + 1}", code))
-    if preamble and cells:
-        head = "\n".join(preamble).strip("\n")
-        if head.strip():
-            idx, first_title, first_code = cells[0]
-            cells[0] = (idx, first_title, head + "\n\n" + first_code)
-    return cells
-
-
-def run_cells(path: str, cells):
-    """顺序执行全部 cell，返回 [(序号, 标题, 代码, 输出文本)]。"""
-    script = os.path.abspath(path)
-    script_dir = os.path.dirname(script)
-    ns = {"__name__": "__main__", "__file__": script, "__builtins__": __builtins__}
-    old_argv, old_cwd = sys.argv, os.getcwd()
-    sys.argv = [script]
-    os.chdir(script_dir)
-    results = []
-    try:
-        for idx, title, code in cells:
-            buf = io.StringIO()
-            err = None
-            with redirect_stdout(buf):
-                try:
-                    exec(compile(code, f"<cell {idx}>", "exec"), ns)
-                except Exception:
-                    err = traceback.format_exc()
-            if err:
-                buf.write(err)
-            results.append((idx, title, code, buf.getvalue().rstrip("\n")))
-        try:
-            import matplotlib.pyplot as plt
-            plt.close("all")
-        except Exception:
-            pass
-    finally:
-        sys.argv = old_argv
-        os.chdir(old_cwd)
-    return results
 
 
 # ---------------------------------------------------------------- 渲染
@@ -368,8 +305,8 @@ def main():
 
     cells = split_cells(args.script)
     if args.list:
-        for idx, title, code in cells:
-            print(f"{idx:>3}  {title}  ({len(code.splitlines())} 行)")
+        for cell in cells:
+            print(f"{cell.index:>3}  {cell.title}  ({len(cell.code.splitlines())} 行)")
         return
     if not cells:
         sys.exit(f"未在 {args.script} 中找到 `# %%` 分节标记")
@@ -378,17 +315,23 @@ def main():
     cjk_path = find_font(args.cjk_font, CJK_CANDIDATES, "中文")
 
     if args.out_prefix:
-        for idx, title, code, output in run_cells(args.script, cells):
-            render([(idx, code, output)], f"{args.out_prefix}{idx}.png", mono_path, cjk_path, title=title)
+        for run in execute_cells(args.script, cells, capture_figures=False, stop_on_error=False):
+            render(
+                [(run.cell.index, run.cell.code, run.stdout.rstrip("\n"))],
+                f"{args.out_prefix}{run.cell.index}.png",
+                mono_path,
+                cjk_path,
+                title=run.cell.title,
+            )
         return
     if not args.out:
         sys.exit("需要指定 --out 或 --out-prefix")
 
     picked = set(parse_cell_spec(args.cells, len(cells)))
     blocks = [
-        (idx, code, output)
-        for idx, _title, code, output in run_cells(args.script, cells)
-        if idx in picked
+        (run.cell.index, run.cell.code, run.stdout.rstrip("\n"))
+        for run in execute_cells(args.script, cells, capture_figures=False, stop_on_error=False)
+        if run.cell.index in picked
     ]
     if not blocks:
         sys.exit(f"未匹配到任何 cell（--cells {args.cells}，总计 {len(cells)} 个）")
